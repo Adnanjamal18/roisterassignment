@@ -1,69 +1,178 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Plus, Trash2, ArrowRight, RefreshCw } from 'lucide-react';
+import { api, Campaign } from '@/lib/api';
+
+function StatusBadge({ status }: { status: Campaign['status'] }) {
+  const styles: Record<Campaign['status'], string> = {
+    completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    processing: 'bg-blue-50 text-blue-700 border-blue-200',
+    paused: 'bg-amber-50 text-amber-700 border-amber-200',
+    created: 'bg-slate-100 text-slate-700 border-slate-200',
+    failed: 'bg-rose-50 text-rose-700 border-rose-200',
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <span
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border capitalize ${
+        styles[status] || styles.created
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
+export default function CampaignsPage() {
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadCampaigns = async () => {
+    try {
+      setError(null);
+      const list = await api.listCampaigns();
+      setCampaigns(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load campaigns');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadCampaigns();
+  }, []);
+
+  // Auto-refresh while any campaign is processing
+  useEffect(() => {
+    const hasProcessing = campaigns.some((c) => c.status === 'processing');
+    if (!hasProcessing) return;
+    const timer = setInterval(() => {
+      void loadCampaigns();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [campaigns]);
+
+  const handleDelete = async (id: string, name: string) => {
+    if (!confirm(`Delete campaign "${name}"?`)) return;
+    try {
+      await api.deleteCampaign(id);
+      setCampaigns((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Delete failed');
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Campaigns</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Upload lead lists and ICP documents to qualify and clean prospects.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => void loadCampaigns()}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </button>
+          <Link
+            href="/campaigns/new"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 shadow-sm"
           >
-            Documentation
-          </a>
+            <Plus className="w-4 h-4" />
+            Create Campaign
+          </Link>
         </div>
-      </main>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+          {error} — Make sure the backend server is running on port 4000.
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="p-12 text-center text-sm text-slate-500">Loading campaigns...</div>
+        ) : campaigns.length === 0 ? (
+          <div className="p-12 text-center space-y-3">
+            <p className="text-slate-600 font-medium">No campaigns yet</p>
+            <p className="text-sm text-slate-400">
+              Create your first campaign by uploading a Leads CSV and an ICP PDF.
+            </p>
+            <Link
+              href="/campaigns/new"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+            >
+              <Plus className="w-4 h-4" />
+              Create Campaign
+            </Link>
+          </div>
+        ) : (
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-3.5 px-5">Campaign Name</th>
+                <th className="py-3.5 px-5">Leads</th>
+                <th className="py-3.5 px-5">Qualified</th>
+                <th className="py-3.5 px-5">Status</th>
+                <th className="py-3.5 px-5">Created</th>
+                <th className="py-3.5 px-5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {campaigns.map((c) => (
+                <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
+                  <td className="py-4 px-5 font-medium text-slate-900">
+                    <Link href={`/campaigns/${c.id}`} className="hover:text-blue-600">
+                      {c.name}
+                    </Link>
+                  </td>
+                  <td className="py-4 px-5 text-slate-600">
+                    {c.totalImported.toLocaleString()}
+                  </td>
+                  <td className="py-4 px-5 font-medium text-emerald-700">
+                    {c.finalQualifiedCount.toLocaleString()}
+                  </td>
+                  <td className="py-4 px-5">
+                    <StatusBadge status={c.status} />
+                  </td>
+                  <td className="py-4 px-5 text-slate-500">
+                    {new Date(c.createdAt).toLocaleDateString()}
+                  </td>
+                  <td className="py-4 px-5 text-right">
+                    <div className="inline-flex items-center gap-2">
+                      <Link
+                        href={`/campaigns/${c.id}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-blue-600 hover:bg-blue-50"
+                      >
+                        Open
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                      <button
+                        onClick={() => void handleDelete(c.id, c.name)}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        title="Delete campaign"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }
